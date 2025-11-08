@@ -90,20 +90,38 @@ export const redeemCoupon = async (req, res) => {
 
 /**
  * GET /api/coupons
- * optional query: ?campaignId=...
+ * optional query: ?campaignId=...&assigned_to=userId
  */
 export const getCoupons = async (req, res) => {
   try {
-    const { campaignId } = req.query;
-    let q = 'SELECT id, code, campaign_id, issued_to, redeemed, redeemed_at, expires_at FROM coupons';
+    const { campaignId, assigned_to } = req.query;
+    
+    let q = `SELECT c.id, c.code, c.campaign_id, c.assigned_to, c.status, c.expires_at, c.created_at,
+             camp.name as campaign_name, camp.type as campaign_type, camp.discount as campaign_discount
+             FROM coupons c
+             LEFT JOIN campaigns camp ON c.campaign_id = camp.id`;
+    
     const params = [];
+    const conditions = [];
+    
     if (campaignId) {
-      q += ' WHERE campaign_id = ?';
+      conditions.push('c.campaign_id = ?');
       params.push(campaignId);
     }
-    q += ' ORDER BY created_at DESC LIMIT 1000';
+    
+    if (assigned_to) {
+      conditions.push('c.assigned_to = ?');
+      params.push(assigned_to);
+    }
+    
+    if (conditions.length > 0) {
+      q += ' WHERE ' + conditions.join(' AND ');
+    }
+    
+    q += ' ORDER BY c.created_at DESC LIMIT 1000';
     const [rows] = await pool.query(q, params);
-    res.json(rows);
+    
+    res.json({ coupons: rows, total: rows.length });
   } catch (err) {
     console.error('getCoupons error:', err);
     res.status(500).json({ message: 'Error fetching coupons' });
